@@ -2,7 +2,7 @@
 
 // ---------- DADOS FICTÍCIOS ----------
 const CANDIDATOS = {
-  "67": "Reels da Silva(Partido Alfa)",
+  "67": "Reels da Silva (Partido Alfa)",
   "11": "Zé do Povo (Partido Beta)",
   "45": "Dona Maria (Partido Gama)",
   "76": "Espigão (Partido Delta)",

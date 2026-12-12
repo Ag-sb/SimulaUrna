@@ -30,11 +30,11 @@ A demonstração segue estes passos:
 | Arquivo | Função |
 |---|---|
 | `demo_assinatura.py` | Demonstração em Python (RSA-PSS + SHA-256) |
-| `assinatura.js` | Versão em JavaScript, que a Parte B vai usar no simulador |
+| `assinatura.js` | Módulo JavaScript ECDSA P-256 usado pela Parte B |
 | `requirements.txt` | Bibliotecas Python necessárias |
 | `exemplos/` | Arquivo de exemplo e assinatura gerada (`.sig`) |
-| `assinar.py` | Demonstrar papel do TSE (assinatura digital) |
-| `verificar.py` | Demonstrar papel de verificação de integridade (`.sig`) |
+| `assinar.py` | Gera chaves RSA temporárias e assina o arquivo de exemplo |
+| `verificar.py` | Verifica a assinatura RSA-PSS com a chave pública salva |
 
 ---
 
@@ -50,6 +50,15 @@ python demo_assinatura.py
 ```
 
 **Resultado esperado:** o programa original aparece com `Assinatura OK? True`, e o adulterado com `Assinatura OK? False`.
+
+Para assinar e conferir o arquivo de exemplo com os scripts RSA-PSS:
+
+```bash
+python assinar.py
+python verificar.py
+```
+
+O primeiro comando gera um novo par de chaves, atualiza a chave pública e a assinatura de `exemplos/programa_ficticio.bin`; o segundo deve informar que a assinatura é válida. Para demonstrar a rejeição, altere o arquivo e execute `python verificar.py` novamente.
 
 ---
 
@@ -71,7 +80,10 @@ verificar(texto, assinaturaBase64, chavePublica)  // devolve true ou false
 ## Cuidados
 
 - **Nunca** suba chaves privadas (`.key`, `.pem`) para o GitHub. O `.gitignore` já ajuda, mas confira antes do `git push`.
-- A Web Crypto API (JavaScript) e a biblioteca `cryptography` (Python) escrevem assinaturas ECDSA em formatos diferentes. Se quiserem verificar no Python uma assinatura feita no JS (ou o contrário), será preciso converter.
+- `assinatura.js` usa **ECDSA P-256 com SHA-256** pela Web Crypto API. `demo_assinatura.py`, `assinar.py` e `verificar.py` usam **RSA-PSS com SHA-256** pela biblioteca Python `cryptography`. São demonstrações independentes: algoritmos e chaves diferem, portanto os arquivos de uma não verificam assinaturas da outra.
+- `assinar.py` gera um novo par RSA a cada execução, salva a chave pública e a assinatura, mas não salva a chave privada. Uma nova assinatura substitui os artefatos correspondentes; isso serve à demonstração e não é um fluxo para produção.
+- No simulador, o par ECDSA também é gerado ao abrir a página e fica só em memória. Recarregar elimina a chave pública usada na sessão; não existe validação independente de BU entre sessões nem persistência de chaves nesta versão.
+- A validação do simulador rejeita BUs sem assinatura verificável, mesmo que o hash esteja correto. O hash sozinho não autentica o emissor.
 - Faça commits pequenos, com mensagens claras (`git commit -m "salva assinatura em .sig"`).
 
 ---

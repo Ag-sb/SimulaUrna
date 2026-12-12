@@ -17,7 +17,11 @@ window.sha256 = window.sha256 || async function (texto) {
 // ---------- CHAVES (geradas uma vez, na abertura; só em memória) ----------
 let chaves = null;
 const chavesPronta = ASSINATURA_ATIVA
-  ? gerarChaves().then(c => (chaves = c))
+  ? gerarChaves().then(c => (chaves = c)).catch(() => {
+      chaves = null;
+      document.getElementById("statusAss").textContent = "Assinatura digital indisponível: não foi possível gerar as chaves.";
+      return null;
+    })
   : Promise.resolve(null);
 
 // ---------- MONTAGEM DO BU ----------
@@ -37,15 +41,24 @@ async function encerrar() {
   const s = sel.value, u = urnas[s];
   if (u.encerrada) return alert("Já encerrada.");
   if (u.total === 0) return alert("Nenhum voto nesta seção.");
-  u.encerrada = true;
   await chavesPronta;
+  if (ASSINATURA_ATIVA && !chaves) return alert("Não foi possível gerar as chaves. A seção continua aberta.");
   const texto = montaTextoBU(s, u.contagem, u.total);
+  let assinatura = null;
+  if (ASSINATURA_ATIVA) {
+    try { assinatura = await assinar(texto, chaves.chavePrivada); }
+    catch (e) { return alert("Falha ao assinar o BU. A seção continua aberta e nenhum boletim foi gerado."); }
+  }
+  let hash;
+  try { hash = await sha256(texto); }
+  catch (e) { return alert("Falha ao calcular o hash. A seção continua aberta e nenhum boletim foi gerado."); }
   bus.push({
     secao: s,
     texto,
-    hash: await sha256(texto),
-    assinatura: ASSINATURA_ATIVA ? await assinar(texto, chaves.chavePrivada) : null
+    hash,
+    assinatura
   });
+  u.encerrada = true;
   atualizaTela();
   renderBUs();
 }
@@ -53,9 +66,15 @@ async function encerrar() {
 function renderBUs() {
   const div = document.getElementById("bus");
   if (!bus.length) return;
-  div.innerHTML = bus.map((b, i) =>
-    "<pre>" + b.texto + "\n" + rodapeBU(b) + "</pre>" +
-    "<button onclick='exportarBU(" + i + ")'>Exportar BU da seção " + b.secao + " (.txt)</button>").join("");
+  div.replaceChildren();
+  bus.forEach((b, i) => {
+    const pre = document.createElement("pre");
+    pre.textContent = b.texto + "\n" + rodapeBU(b);
+    const botao = document.createElement("button");
+    botao.textContent = "Exportar BU da seção " + b.secao + " (.txt)";
+    botao.addEventListener("click", () => exportarBU(i));
+    div.append(pre, botao);
+  });
 }
 
 // ---------- EXPORTAR ----------

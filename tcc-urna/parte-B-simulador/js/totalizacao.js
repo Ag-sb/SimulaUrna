@@ -1,17 +1,35 @@
 // ===== totalizacao.js : apuração, adulteração e modo partido fiscal =====
 
-const REGEX_LINHA_VOTO = /^(\d{2}|BRANCO|NULO): (\d+)$/;
+const REGEX_LINHA_VOTO = /^(\d{2}|BRANCO|NULO): (0|[1-9]\d*)$/;
 
-// Verifica hash + assinatura de um corpo de BU. Devolve {hashOk, assOk, ok}
+// Validação única usada pela totalização e pelo Partido Fiscal.
 async function conferirBU(texto, hash, assinatura) {
-  const hashOk = (await sha256(texto)) === hash;
-  let assOk = true;
-  if (ASSINATURA_ATIVA) {
-    await chavesPronta;
-    try { assOk = !!assinatura && await verificar(texto, assinatura, chaves.chavePublica); }
-    catch (e) { assOk = false; }
+  const linhas = typeof texto === "string" ? texto.split("\n") : [];
+  const opcoes = [...Object.keys(CANDIDATOS), "BRANCO", "NULO"];
+  const secao = (linhas[1] || "").match(/^Seção: ([1-9]\d*)$/);
+  const votosOk = opcoes.every((opcao, i) => {
+    const m = (linhas[i + 2] || "").match(/^([^:]+): (0|[1-9]\d*)$/);
+    return !!m && m[1] === opcao && Number.isSafeInteger(Number(m[2]));
+  });
+  const total = (linhas[linhas.length - 1] || "").match(/^TOTAL: (0|[1-9]\d*)$/);
+  const estruturaOk = linhas.length === opcoes.length + 3
+    && linhas[0] === "BOLETIM DE URNA (SIMULADO)"
+    && !!secao && SECOES.map(String).includes(secao[1])
+    && votosOk && !!total && Number.isSafeInteger(Number(total[1]));
+  let hashOk = false;
+  try {
+    hashOk = typeof hash === "string" && /^[0-9a-f]{64}$/.test(hash)
+      && await sha256(texto) === hash;
+  } catch (e) { hashOk = false; }
+  let assOk = false;
+  if (ASSINATURA_ATIVA && typeof assinatura === "string" && assinatura.length) {
+    try {
+      await chavesPronta;
+      assOk = !!chaves && await verificar(texto, assinatura, chaves.chavePublica);
+    } catch (e) { assOk = false; }
   }
-  return {hashOk, assOk, ok: hashOk && assOk};
+  const somaOk = estruturaOk && somaConfere(texto);
+  return {estruturaOk, somaOk, hashOk, assOk, ok: estruturaOk && somaOk && hashOk && assOk};
 }
 
 function somaConfere(corpo) {
@@ -56,26 +74,41 @@ function adulterar() {
   alert("BU da seção " + bus[0].secao + " adulterado. Clique em 'Totalizar' para ver a detecção.");
 }
 
+// Cenário 3 do orientador: conteúdo alterado, hash recalculado, assinatura original.
+async function adulterarRecalculandoHash() {
+  if (!bus.length) return alert("Gere um BU primeiro.");
+  const corpo = bus[0].texto
+    .replace(/(45: )([0-9]+)/, (m, a, n) => a + (Number(n) + 100))
+    .replace(/(TOTAL: )([0-9]+)/, (m, a, n) => a + (Number(n) + 100));
+  bus[0].texto = corpo;
+  bus[0].hash = await sha256(corpo);
+  renderBUs();
+  alert("Conteúdo adulterado e hash recalculado. A assinatura original foi mantida; totalize para conferir.");
+}
+
 // ---------- MODO PARTIDO FISCAL ----------
 // O fiscal cola o BU impresso; o sistema confere com o BU que está registrado.
 async function conferirFiscal() {
   const saida = document.getElementById("fiscalSaida");
   const linhas = document.getElementById("fiscalEntrada").value
-    .replace(/\r/g, "").trim().split("\n").map(l => l.trimEnd());
+    .replace(/\r/g, "").trim().split("\n");
   const iH = linhas.findIndex(l => l.startsWith("HASH SHA-256:"));
-  if (iH < 1) { saida.innerHTML = "<span class='erro'>BU inválido: linha HASH SHA-256 não encontrada.</span>"; return; }
+  if (iH < 1 || iH !== linhas.length - 2 || !/^ASSINATURA: .+$/.test(linhas[iH + 1] || "")) {
+    saida.innerHTML = "<span class='erro'>BU inválido: corpo e rodapé devem conter exatamente as linhas HASH SHA-256 e ASSINATURA.</span>";
+    return;
+  }
 
   const corpo = linhas.slice(0, iH).join("\n");
   const hashInf = linhas[iH].slice("HASH SHA-256:".length).trim();
-  const lAss = linhas.find(l => l.startsWith("ASSINATURA:"));
-  const assInf = lAss ? lAss.slice("ASSINATURA:".length).trim() : "";
+  const assInf = linhas[iH + 1].slice("ASSINATURA:".length).trim();
   const assValida = assInf && assInf !== NAO_ASSINADO ? assInf : null;
   const secao = (corpo.match(/^Seção: (\d+)$/m) || [])[1];
   const registrado = bus.find(b => String(b.secao) === secao);
 
   const r = await conferirBU(corpo, hashInf, assValida);
   const itens = [
-    ["Soma das linhas = TOTAL", somaConfere(corpo)],
+    ["Estrutura e identificadores válidos", r.estruturaOk],
+    ["Soma das linhas = TOTAL", r.somaOk],
     ["Hash do papel confere com o texto", r.hashOk],
     ["Assinatura digital válida", ASSINATURA_ATIVA ? r.assOk : null],
     ["Texto idêntico ao BU registrado no sistema", registrado ? registrado.texto === corpo : false]
@@ -84,3 +117,5 @@ async function conferirFiscal() {
     "<tr><td>" + nome + "</td><td class='" + (ok === null ? "'>n/a" : ok ? "ok'>✔" : "erro'>✘") + "</td></tr>").join("") + "</table>" +
     (registrado ? "" : "<p class='erro'>Seção " + (secao || "?") + " não encontrada entre os BUs registrados.</p>");
 }
+
+if (typeof module !== "undefined") module.exports = {conferirBU, somaConfere};

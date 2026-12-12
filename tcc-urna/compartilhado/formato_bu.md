@@ -1,112 +1,59 @@
 # Formato do Boletim de Urna (BU) simulado
 
-> **Arquivo compartilhado.** Só altere este arquivo se a Pessoa A e a Pessoa B concordarem.
-> Se mudar algo aqui, avise a outra pessoa e atualize a tabela de histórico no final.
+**Versão:** 2 — formato correspondente ao simulador atual.
+**Aviso:** simulação didática; não é o formato real do TSE.
 
-**Status:** rascunho (versão 1)
-**Aviso:** este BU é uma **simulação didática**. Não é o formato real do TSE.
+## Corpo do BU
 
----
+O corpo é texto UTF-8, com linhas separadas por `\n`, sem linha em branco e sem quebra de linha ao final. A sequência atual é:
 
-## 1. Para que serve este arquivo
+| Ordem | Linha | Significado |
+|---:|---|---|
+| 1 | `BOLETIM DE URNA (SIMULADO)` | Título fixo |
+| 2 | `Seção: N` | Seção `1`, `2` ou `3` |
+| 3 | `11: N` | Votos de Zé do Povo (Partido Beta) |
+| 4 | `45: N` | Votos de Dona Maria (Partido Gama) |
+| 5 | `67: N` | Votos de Reels da Silva (Partido Alfa) |
+| 6 | `76: N` | Votos de Espigão (Partido Delta) |
+| 7 | `88: N` | Votos de Tizil (Partido Epsilon) |
+| 8 | `BRANCO: N` | Votos em branco |
+| 9 | `NULO: N` | Votos nulos |
+| 10 | `TOTAL: N` | Soma das cinco opções de candidato, brancos e nulos |
 
-A Pessoa A cria a assinatura digital. A Pessoa B cria o simulador que gera o BU.
-Para as duas partes se encaixarem no fim, as duas precisam concordar em **como o BU é escrito**.
-Este arquivo é essa combinação.
+`N` é um inteiro decimal não negativo, sem sinal ou zeros à esquerda, exceto o valor zero. O simulador constrói as opções de candidato a partir dos identificadores numéricos e o JavaScript as enumera em ordem numérica crescente. Os identificadores são fictícios.
 
----
+O total deve ser igual à soma de todas as linhas de candidatos, `BRANCO` e `NULO`. O BU não contém dados de eleitores.
 
-## 2. Regras gerais
+## Rodapé
 
-- O BU é um **texto simples** (`.txt`).
-- Codificação: **UTF-8**.
-- Quebra de linha: apenas `\n` (sem `\r`).
-- **Sem linha em branco** no meio do BU.
-- **Sem `\n` depois da última linha** do texto assinado (isso evita que um hash dê diferente por causa de uma quebra de linha a mais).
-- Cada linha tem o formato `CHAVE: valor`.
-- Os dados do eleitor **nunca** aparecem no BU (voto secreto). O BU só tem contagens.
+Após o corpo, o arquivo exportado contém exatamente:
 
----
-
-## 3. Estrutura do BU
-
-O BU tem **duas partes**:
-
-1. **Corpo**: os dados da votação. É o texto que será protegido.
-2. **Rodapé**: o hash e a assinatura, que protegem o corpo.
-
-### 3.1 Corpo (ordem fixa)
-
-| Ordem | Linha | Exemplo | Observação |
-|---|---|---|---|
-| 1 | `BOLETIM DE URNA (SIMULADO)` | — | Título fixo |
-| 2 | `Seção: N` | `Seção: 2` | Número da seção |
-| 3 | `13: N` | `13: 15` | Votos do candidato 13 |
-| 4 | `22: N` | `22: 9` | Votos do candidato 22 |
-| 5 | `45: N` | `45: 4` | Votos do candidato 45 |
-| 6 | `BRANCO: N` | `BRANCO: 2` | Votos em branco |
-| 7 | `NULO: N` | `NULO: 1` | Votos nulos |
-| 8 | `TOTAL: N` | `TOTAL: 31` | Soma de todas as linhas acima |
-
-Regra de conferência: `TOTAL` deve ser igual à soma de todos os candidatos + `BRANCO` + `NULO`.
-
-### 3.2 Rodapé
-
-| Linha | Exemplo | Quem implementa |
-|---|---|---|
-| `HASH SHA-256: <64 caracteres hexadecimais>` | `HASH SHA-256: 9f86d0...` | Pessoa B (já existe) |
-| `ASSINATURA: <texto em base64>` | `ASSINATURA: MEUCIQD...` | Pessoa A gera, Pessoa B exibe |
-
-- O **hash** é calculado sobre o **corpo** (linhas 1 a 8), em UTF-8, **sem** o rodapé.
-- A **assinatura** é calculada sobre o **mesmo corpo**.
-- Enquanto a assinatura não estiver integrada, a linha `ASSINATURA:` pode ficar com o valor `(não assinado)`.
-
----
-
-## 4. Exemplo completo
-
+```text
+HASH SHA-256: <64 caracteres hexadecimais minúsculos>
+ASSINATURA: <assinatura ECDSA codificada em base64>
 ```
+
+O SHA-256 e a assinatura ECDSA P-256 são calculados sobre os bytes UTF-8 do corpo, sem rodapé e sem `\n` final. A assinatura é produzida e conferida pelo módulo `parte-A-assinatura/assinatura.js` via Web Crypto API. A demonstração Python é RSA-PSS e não é compatível com essa assinatura.
+
+## Exemplo estrutural
+
+```text
 BOLETIM DE URNA (SIMULADO)
-Seção: 2
-13: 15
-22: 9
-45: 4
-BRANCO: 2
-NULO: 1
-TOTAL: 31
-HASH SHA-256: <preenchido pelo simulador>
-ASSINATURA: <preenchida após a integração>
+Seção: 1
+11: 0
+45: 0
+67: 1
+76: 0
+88: 0
+BRANCO: 0
+NULO: 0
+TOTAL: 1
+HASH SHA-256: <gerado pelo simulador>
+ASSINATURA: <gerada pelo simulador>
 ```
 
----
+## Regras de aceitação
 
-## 5. Como cada parte usa o formato
+Totalização e Partido Fiscal aplicam as mesmas regras para o corpo: título, seção, linhas e ordem exatas; apenas os identificadores definidos pelo simulador; contagens inteiras não negativas; total consistente; hash correspondente ao corpo e assinatura verificável. Se o módulo ou a verificação da assinatura não estiver disponível, o BU é rejeitado. O Partido Fiscal também exige que o corpo seja idêntico ao BU registrado para aquela seção na sessão aberta.
 
-**Pessoa B (simulador)**
-- Monta o corpo exatamente como na seção 3.1.
-- Calcula o hash do corpo e escreve o rodapé.
-- Na totalização, confere o hash (e, depois, a assinatura) antes de somar.
-
-**Pessoa A (assinatura)**
-- Recebe o **texto do corpo** (string) e devolve a assinatura em **base64**.
-- Também recebe corpo + assinatura + chave pública e devolve `true` ou `false`.
-
----
-
-## 6. Pontos a decidir juntos
-
-Marquem com `[x]` quando decidirem.
-
-- [ ] Vamos incluir uma linha `Data/hora: ...` no corpo? (Se sim, entra **dentro** do corpo, antes do `TOTAL`.)
-- [ ] Vamos incluir uma linha `Versão do formato: 1` no corpo?
-- [ ] Algoritmo de assinatura final: **ECDSA P-256 com SHA-256** (sugerido, funciona no navegador) ou RSA-PSS (como na demo em Python)?
-- [ ] Onde a chave pública fica guardada no simulador? (Sugestão: gerada na abertura da página e mostrada na tela.)
-- [ ] Nome do arquivo ao exportar o BU. (Sugestão: `BU_secao_N.txt`.)
-
----
-
-## 7. Histórico de mudanças
-
-| Data | Quem alterou | O que mudou |
-|---|---|---|
-| (preencher) | (nome) | Versão inicial do rascunho |
+O simulador gera chaves novas a cada abertura e as mantém em memória. Por isso, a verificação de um BU exportado depende da sessão que o gerou; não há persistência ou validação independente entre sessões.

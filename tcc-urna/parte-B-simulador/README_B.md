@@ -1,77 +1,39 @@
 # Parte B — Simulador didático de urna e apuração
 
-**Responsável:** Heitor Vinicius Olinto Fernandes da Silva
-**Branch do Git:** `parte-b`
+O simulador representa, de forma simplificada, a votação, o encerramento de seção, a emissão de Boletim de Urna (BU), a conferência e a totalização. Não representa a urna real. Nomes, partidos e números são fictícios.
 
-> Regra de ouro: **só edite arquivos desta pasta.**
-> Se precisar mudar algo na pasta da Parte A ou em `compartilhado/`, combine com a Pessoa A.
-
----
-
-## O que esta parte mostra
-
-Um simulador que reproduz, de forma simplificada, o caminho de uma votação:
-
-1. **Votação** em uma urna, com voto secreto (o sistema guarda só contagens, nunca quem votou).
-2. **Encerramento** da seção e geração do **Boletim de Urna (BU)** com hash SHA-256.
-3. **Totalização**, que confere a integridade de cada BU antes de somar.
-4. **Adulteração simulada**: alteramos um BU e a conferência acusa o problema.
-
-> **Lembrete:** candidatos e partidos são **fictícios**, e o aviso de simulação deve continuar visível na tela. Não é a urna real.
-
----
-
-## Arquivos desta pasta
+## Arquivos
 
 | Arquivo | Função |
 |---|---|
-| `simulador_urna.html` | Página principal (hoje com CSS e JS dentro do mesmo arquivo) |
-| `css/estilo.css` | Estilo visual (para onde mover o CSS, se separarem) |
-| `js/urna.js` | Lógica da votação (digitar, confirmar, branco, corrigir) |
-| `js/boletim.js` | Montagem do BU e cálculo do hash |
-| `js/totalizacao.js` | Soma dos BUs, conferência e modo "partido fiscal" |
-| `img/` | Imagens dos candidatos fictícios |
-| `audio/` | Áudio da urna |
+| `simulador_urna.html` | Interface e carregamento dos recursos |
+| `css/estilo.css` | Identidade visual |
+| `js/urna.js` | Votação, estado das seções e dados fictícios |
+| `js/boletim.js` | Montagem, assinatura, hash e exportação do BU |
+| `js/totalizacao.js` | Validação comum, totalização, Partido Fiscal e adulterações demonstrativas |
+| `tests/validacao_bu.test.js` | Testes automatizados das regras de validação |
+| `img/`, `audio/` | Imagens e sons usados na interface |
 
----
+## Executar
 
-## Como rodar
+Sirva a raiz `tcc-urna` com VS Code Live Server ou outro servidor HTTP local e abra `parte-B-simulador/simulador_urna.html`. O servidor local habilita a Web Crypto API necessária ao hash e à assinatura.
 
-**Opção 1 (mais simples):** dar run normal direto do VS Code no `simulador_urna.html`.
+Registre um ou mais votos e encerre a seção para gerar o BU. O botão de exportação baixa o BU completo em `.txt`. O modo Partido Fiscal aceita o conteúdo completo (corpo, hash e assinatura) e compara a assinatura e o BU com a seção mantida na sessão atual. A totalização só soma BUs que atendam às validações estruturais, de soma, hash e assinatura.
 
-**Opção 2 (recomendada):** no VS Code, instalar a extensão **Live Server**, clicar com o botão direito no `simulador_urna.html` e escolher **Open with Live Server**.
-Isso evita problemas com o cálculo do hash em alguns navegadores.
+## Formato e validação
 
----
+O corpo segue [`../compartilhado/formato_bu.md`](../compartilhado/formato_bu.md). No modo Partido Fiscal, a validação exige estrutura canônica, seção conhecida, soma consistente, hash correto e assinatura válida. A ausência do módulo de assinatura, assinatura ausente ou erro de verificação resulta em rejeição. A igualdade com o BU registrado também é conferida no modo Partido Fiscal.
 
-## Contrato com a Parte A (o que o simulador espera do `assinatura.js`)
-
-```js
-gerarChaves()                              // devolve { chavePublica, chavePrivada }
-assinar(texto, chavePrivada)               // devolve a assinatura em base64 (string)
-verificar(texto, assinaturaBase64, chavePublica)  // devolve true ou false
-```
-
-- O `texto` que o simulador envia é o **corpo do BU** (linhas 1 a 8 de `formato_bu.md`), **sem** o rodapé.
-- As funções são `async`: use `await` ao chamá-las.
-- Na totalização, um BU só entra na soma se o **hash** e (depois da integração) a **assinatura** forem válidos.
-
----
-
-## Cuidados
-
-- **Não guarde dados do eleitor.** O objetivo é ilustrar o voto secreto: só contagens.
-- **Não mude o formato do BU sozinho(a).** Qualquer mudança passa pela Pessoa A e por `formato_bu.md`.
-- Antes de fazer uma mudança grande, **copie o arquivo** (`simulador_v1.html`) e trabalhe na cópia.
-- Faça commits pequenos, com mensagens claras (`git commit -m "adiciona exportação de BU"`).
-
----
+As demonstrações **Simular adulteração de um BU** e **Cenário 3: adulterar e recalcular hash** permitem comparar os dois casos. No cenário 3, a assinatura original é mantida; a conferência deve rejeitar o BU mesmo com hash recalculado.
 
 ## Limitações
 
-- É uma simulação didática, sem hardware, sem criptografia do voto real e sem o fluxo completo do TSE.
-- Os dados ficam só na memória do navegador. Ao recarregar a página, tudo é perdido.
-- Candidatos, partidos e números são fictícios.
+O par ECDSA é gerado ao abrir a página e permanece em memória. Recarregar a página encerra a sessão e elimina chaves e BUs; um BU exportado não pode ser validado de forma independente numa nova sessão. O projeto não persiste chaves, não utiliza hardware e não implementa as etapas reais do sistema eleitoral.
 
----
+## Testes automatizados
 
+Na raiz `tcc-urna`, execute com Node.js 18 ou superior:
+
+```bash
+node parte-B-simulador/tests/validacao_bu.test.js
+```
